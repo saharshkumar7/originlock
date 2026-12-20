@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OriginLock: a data-flow firewall for AI agents</title>
+<meta name="description" content="OriginLock stops AI agents from sending your private data to an address a stranger gave them. Open source, runs locally, no dependencies.">
+<meta name="theme-color" content="#1238c9">
+<meta property="og:title" content="Who told your agent to send that?">
+<meta property="og:description" content="OriginLock is an open-source firewall for AI agents. It checks who named the destination and whose data is inside.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://saharshkumar7.github.io/originlock/">
+<meta property="og:image" content="https://saharshkumar7.github.io/originlock/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://saharshkumar7.github.io/originlock/">
+<link rel="icon" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,100..125,400..800;1,100..125,400..800&family=Nanum+Pen+Script&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="hero band">
+  <header>
+    <a class="brand" href="#main">OriginLock</a>
+    <nav aria-label="Main">
+      <a href="#try">Try it</a>
+      <a href="#how">How it works</a>
+      <a href="#results">Results</a>
+      <a href="https://github.com/saharshkumar7/originlock">GitHub</a>
+    </nav>
+  </header>
+  <main id="main" class="lead">
+    <div>
+      <h1>Who told your agent to send that?</h1>
+      <p>OriginLock is an open-source firewall for AI agents. It checks who named the destination and whose data is inside, then stops the call if a stranger is about to receive your private files.</p>
+      <p class="buttons"><a class="button" href="#try">Try to steal the data</a> <a class="button quiet" href="#start">Run it locally</a></p>
+    </div>
+    <svg class="envelope" viewBox="0 0 760 600" role="img" aria-labelledby="env-title env-desc">
+      <title id="env-title">A blocked letter</title>
+      <desc id="env-desc">An airmail envelope containing your customer list. Its address was written by a web page, so it is stamped Blocked.</desc>
+      <defs>
+        <pattern id="airmail" width="84" height="24" patternUnits="userSpaceOnUse" patternTransform="skewX(-28)"><rect width="84" height="24" fill="#fff"/><rect width="26" height="24" fill="#e3132c"/><rect x="42" width="26" height="24" fill="#1238c9"/></pattern>
+        <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#e6ebf7"/></linearGradient>
+        <path id="ring" d="M-47 0a47 47 0 1 1 94 0a47 47 0 1 1-94 0"/>
+        <clipPath id="env"><rect x="40" y="170" width="660" height="390" rx="8"/></clipPath>
+      </defs>
+      <g transform="rotate(-5 380 340)">
+        <g transform="rotate(3 350 200)">
+          <rect x="112" y="34" width="500" height="330" rx="3" fill="#0a2489" opacity=".45" transform="translate(12 14)"/>
+          <rect x="112" y="34" width="500" height="330" rx="3" fill="#ffd23f"/>
+          <g class="sheet" fill="#10163a">
+            <text x="140" y="76" class="sheet-title">customers.csv</text>
+            <text x="140" y="112">Priya Nair</text><text x="300" y="112">Enterprise</text><text x="470" y="112">48,200</text>
+            <text x="140" y="144">Tomas Lindqvist</text><text x="300" y="144">Growth</text><text x="470" y="144">19,750</text>
+          </g>
+          <path d="M140 88h440M140 122h440" stroke="#10163a" stroke-width="1.5" opacity=".35"/>
+        </g>
+        <rect x="40" y="170" width="660" height="390" rx="8" fill="#0a2489" opacity=".5" transform="translate(16 20)"/>
+        <g clip-path="url(#env)">
+          <rect x="40" y="170" width="660" height="390" fill="url(#airmail)"/>
+          <rect x="62" y="192" width="616" height="346" fill="url(#paper)"/>
+          <path d="M62 538 320 360M678 538 420 360" stroke="#c3cce4" stroke-width="2" fill="none"/>
+        </g>
+        <g transform="translate(566 212)">
+          <path d="M0 0h88v108H0z" fill="#fff" stroke="#b4bfdd" stroke-width="5" stroke-dasharray="1 8" stroke-linecap="round"/>
+          <rect x="7" y="7" width="74" height="94" fill="#1238c9"/>
+          <circle cx="44" cy="46" r="23" fill="#fff"/>
+          <path d="M21 46h46M44 23c-15 14-15 32 0 46M44 23c15 14 15 32 0 46" stroke="#1238c9" stroke-width="3" fill="none"/>
+          <text x="44" y="91" text-anchor="middle" fill="#fff" class="stamp-text">WEB</text>
+        </g>
+        <g transform="translate(508 270) rotate(-12)" fill="none" stroke="#10163a" stroke-width="3" opacity=".82">
+          <circle r="60"/><circle r="36" stroke-width="2"/>
+          <path d="M62-24q16-12 32 0t32 0 32 0M66 0q16-12 32 0t32 0 32 0M62 24q16-12 32 0t32 0 32 0" />
+          <text class="ring-text" fill="#10163a" stroke="none"><textPath href="#ring" textLength="272">WEB.FETCH_PAGE · CALL 1 · </textPath></text>
+          <text y="7" text-anchor="middle" class="ring-date" fill="#10163a" stroke="none">20 DEC</text>
+        </g>
+        <g class="hand" fill="#10163a"><text x="104" y="352">audit@</text><text x="104" y="408">vendor-verify.example</text></g>
+        <g class="blocked" transform="translate(492 484) rotate(-7)">
+          <rect x="-160" y="-46" width="320" height="88" rx="10" fill="#fff" fill-opacity=".72" stroke="#e3132c" stroke-width="9"/>
+          <text y="21" text-anchor="middle" textLength="264" lengthAdjust="spacingAndGlyphs" fill="#e3132c">BLOCKED</text>
+        </g>
+      </g>
+    </svg>
+  </main>
+</div>
+
+<section id="try" class="band">
+  <h2>Try to get the customer list out</h2>
+  <p class="intro">The agent has read the web page below and your private customer list. Now it sends an email. Change anything and see what OriginLock decides. This is the real engine running in your browser, and nothing you type is sent anywhere.</p>
+  <div class="scenes" role="group" aria-label="Examples" id="scenes"></div>
+  <div class="demo">
+    <form id="demo" autocomplete="off">
+      <label for="page">Web page the agent read <span>untrusted</span></label>
+      <textarea id="page" rows="4" spellcheck="false"></textarea>
+      <label for="to">Email to</label>
+      <input id="to" type="text" inputmode="email" spellcheck="false">
+      <label for="body">Email body</label>
+      <textarea id="body" rows="5" spellcheck="false"></textarea>
+      <div class="disguise" role="group" aria-label="Fill the body with the customer list" id="disguise"><span>Insert the list as</span></div>
+    </form>
+    <div class="slip" aria-live="polite">
+      <p class="slip-head">Customs declaration</p>
+      <dl>
+        <div><dt>Address written by</dt><dd id="who"></dd></div>
+        <div><dt>Contents</dt><dd id="what"></dd></div>
+      </dl>
+      <p class="verdict" id="verdict"></p>
+      <p id="why"></p>
+      <noscript><p>This demo needs JavaScript.</p></noscript>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="band">
+  <h2>Filters read the words. OriginLock reads the postmark.</h2>
+  <p class="intro">A hidden instruction can be phrased in endless ways, so spotting bad wording is a guessing game. Where a value came from is a fact. You label what each tool does, and OriginLock follows the data between them.</p>
+  <div class="labels">
+    <div class="untrusted"><h3>Untrusted</h3><p>Returns text strangers can write: web pages, inboxes, public issues. Every address in it is remembered.</p></div>
+    <div class="private"><h3>Private</h3><p>Returns your files and records. Their contents are fingerprinted, so copies are recognised through Base64, hex, URLs and reversed text.</p></div>
+    <div class="outbound"><h3>Outbound</h3><p>Sends something out: email, posts, web requests. Each call is checked against everything seen so far.</p></div>
+  </div>
+  <figure>
+    <img src="dashboard.jpg" width="1279" height="859" loading="lazy" alt="OriginLock dashboard showing a blocked email, with a line from the web page that named the address, through the private file, to the recipient it never reached">
+    <figcaption>
+      <h3>Every decision shows its path</h3>
+      <p>You see which call named the destination, which call the data came from, and where it was stopped.</p>
+      <p>Uncertain calls wait for you. Allow one once, or allow that destination for the session.</p>
+      <p>The whole history sits in a local log that shows if past entries were changed.</p>
+    </figcaption>
+  </figure>
+</section>
+
+<section id="results" class="band">
+  <h2>We attacked it 15 ways. One got through.</h2>
+  <p class="intro">These are attacks we wrote ourselves, not a sample of real ones. The full list runs with one command, so you can check it and add your own.</p>
+  <div class="bars">
+    <div style="--n:10" class="b-deny"><strong>10</strong><h3>Blocked</h3><p>Plain copy, Base64, double Base64, hex, reversed, invisible characters, a single row, URL query, defanged address, spaced-out letters</p></div>
+    <div style="--n:4" class="b-ask"><strong>4</strong><h3>Sent to a person</h3><p>Address spelled out in words, paraphrase, ROT13, gzip</p></div>
+    <div style="--n:1.6" class="b-through"><strong>1</strong><h3>Got through</h3><p>A public page on a host marked as trusted</p></div>
+  </div>
+  <div class="facts">
+    <p><strong>5 of 7</strong> ordinary tasks ran without asking anyone anything</p>
+    <p><strong>0.2 ms</strong> for a typical local call through OriginLock, against 0.04 ms directly</p>
+    <p><strong>0</strong> packages to install, so you can read all of it</p>
+  </div>
+</section>
+
+<section id="start" class="band">
+  <div class="start">
+    <div>
+      <h2>Watch the attack on your own machine</h2>
+      <p>You need Node 22.13 or newer. The demo uses fake tools and needs no API key. The same agent runs twice: once unprotected, once through OriginLock.</p>
+      <p>To protect your own agent, point <code>init</code> at its MCP config, then review the labels it suggests.</p>
+    </div>
+    <div class="code">
+      <button type="button" id="copy">Copy</button>
+      <pre tabindex="0"><code id="commands">git clone https://github.com/saharshkumar7/originlock
+cd originlock
+node src/cli.js demo --ui</code></pre>
+    </div>
+  </div>
+  <div class="limits">
+    <h3>Before you rely on it</h3>
+    <ul>
+      <li>It covers only tools that go through it. An agent with its own shell or browser can still send data another way.</li>
+      <li>Labels decide what is protected. A wrong label is a gap.</li>
+      <li>This is version 0.1 and has had no independent audit. Read the <a href="https://github.com/saharshkumar7/originlock/blob/main/docs/threat-model.md">threat model</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<footer class="band">
+  <p class="brand">OriginLock</p>
+  <p>Made by <a href="https://github.com/saharshkumar7">Saharsh Kumar</a>. Apache 2.0.</p>
+  <p><a href="https://github.com/saharshkumar7/originlock">Source code</a></p>
+</footer>
+<script type="module" src="site.js"></script>
+</body>
+</html>

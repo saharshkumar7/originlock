@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "demo-dashboard", "runtimeExecutable": "node", "runtimeArgs": ["src/cli.js", "demo", "--ui", "--port", "4747"], "port": 4747 },
+    { "name": "site", "runtimeExecutable": "python", "runtimeArgs": ["-m", "http.server", "4750", "--bind", "127.0.0.1", "-d", "_site"], "port": 4750 }
+  ]
+}

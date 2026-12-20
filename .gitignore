@@ -1,0 +1,13 @@
+node_modules/
+*.db
+*.db-shm
+*.db-wal
+*.tgz
+.env
+.env.*
+/private/
+/.claude/settings.local.json
+/originlock.json
+/originlock.lock.json
+/examples/*.lock.json
+/_site/

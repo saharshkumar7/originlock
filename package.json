@@ -1,0 +1,21 @@
+{
+  "name": "originlock",
+  "version": "0.1.0",
+  "description": "A data-flow firewall for AI agents. Blocks tool calls based on where the data and the destination came from, not on what the text looks like.",
+  "type": "module",
+  "bin": { "originlock": "src/cli.js" },
+  "exports": { ".": "./src/index.js" },
+  "files": ["src", "demo", "examples", "README.md", "LICENSE"],
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "demo": "node src/cli.js demo",
+    "bench": "node bench/evasion.js && node bench/latency.js"
+  },
+  "keywords": ["mcp", "model-context-protocol", "ai-agents", "security", "prompt-injection", "firewall", "information-flow-control", "data-exfiltration"],
+  "author": "Saharsh Kumar",
+  "license": "Apache-2.0",
+  "homepage": "https://saharshkumar7.github.io/originlock/",
+  "repository": { "type": "git", "url": "git+https://github.com/saharshkumar7/originlock.git" },
+  "bugs": "https://github.com/saharshkumar7/originlock/issues"
+}

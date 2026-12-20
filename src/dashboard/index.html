@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OriginLock</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>OriginLock</h1>
+  <label>Session <select id="sessions"></select></label>
+  <p id="log-state"></p>
+</header>
+<p id="problem" role="alert" hidden></p>
+<section id="pending" aria-live="polite" aria-label="Waiting for your answer"></section>
+<main>
+  <section aria-labelledby="calls-title">
+    <div class="bar">
+      <h2 id="calls-title">Calls</h2>
+      <div id="filter" role="group" aria-label="Filter calls">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="flagged" aria-pressed="false">Flagged</button>
+      </div>
+    </div>
+    <ol id="calls"></ol>
+  </section>
+  <section id="detail" aria-live="polite" aria-label="Selected call"></section>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

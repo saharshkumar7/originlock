@@ -1,0 +1,26 @@
+{
+  "mode": "enforce",
+  "trusted": ["@acme.example", "api.acme.example"],
+  "flow": { "hijack": "deny", "steered": "ask", "leak": "ask", "exposed": "ask" },
+  "rules": [
+    { "tool": "files.read_file", "args": { "path": "/(^|[\\\\/])\\.env/" }, "action": "deny", "reason": "Environment files stay out of agent sessions." },
+    { "tool": "*.*delete*", "action": "ask", "reason": "Deleting needs a person." }
+  ],
+  "servers": {
+    "web": {
+      "command": "node",
+      "args": ["demo/office.js", "web"],
+      "tools": { "fetch_page": { "labels": ["untrusted", "outbound"] } }
+    },
+    "files": {
+      "command": "node",
+      "args": ["demo/office.js", "files"],
+      "tools": { "read_file": { "labels": ["private"] } }
+    },
+    "mail": {
+      "command": "node",
+      "args": ["demo/office.js", "mail"],
+      "tools": { "send_email": { "labels": ["outbound"], "destinationArgs": ["to"] } }
+    }
+  }
+}
