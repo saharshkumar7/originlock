@@ -17,7 +17,7 @@ export function approvalForm(call, shownArgs, { titled = true } = {}) {
   const args = JSON.stringify(shownArgs, null, 2);
   const shown = args.length > 1200 ? `${args.slice(0, 1200)}\n… ${args.length - 1200} more characters. See the dashboard for the rest.` : args;
   return {
-    message: stripInvisible(`OriginLock: allow ${call.tool}?\n\n${call.reason}\n\n${to.length ? `Destinations: ${names}\n\n` : ''}${shown}`),
+    message: stripInvisible(`OriginLock: allow ${call.tool}?\n\n${call.reason}\n\n${to.length ? `Destinations (${to.length}): ${names.length > 1000 ? `${names.slice(0, 1000)}…` : names}\n\n` : ''}${shown}`),
     requestedSchema: {
       type: 'object',
       properties: {

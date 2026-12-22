@@ -63,7 +63,7 @@ export class Provenance {
     if (exact) return exact;
     const domain = d.kind === 'host' ? d.value : d.kind === 'email' ? d.value.split('@')[1] : null;
     if (domain) {
-      const parts = domain.split('.');
+      const parts = domain.split('.').slice(-128); // DNS allows 127
       for (let i = 0; i < parts.length - 1; i++) {
         const suffix = parts.slice(i).join('.');
         const hit = this.#origins.get(`host:${suffix}`) ?? this.#origins.get(`host:www.${suffix}`);

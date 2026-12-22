@@ -18,8 +18,12 @@ const SECRET_KEY = /^(.*[_-])?(password|passwd|secret|token|api_?key|access_?key
 const MAX = 2000;
 
 export function redactText(text) {
-  for (const re of SECRET) text = text.replace(re, '[redacted]');
-  return text.length > MAX ? `${text.slice(0, MAX)}… [${text.length - MAX} more characters not shown]` : text;
+  // Only the start is kept, so only the start needs checking.
+  let head = text.slice(0, MAX * 10);
+  const unread = text.length - head.length;
+  for (const re of SECRET) head = head.replace(re, '[redacted]');
+  const hidden = Math.max(0, head.length - MAX) + unread;
+  return hidden ? `${head.slice(0, MAX)}… [${hidden} more characters not shown]` : head;
 }
 
 export function redact(value, key = '') {

@@ -1,12 +1,56 @@
 // Works out where an outbound tool call is sending things.
 import { normalise, stripInvisible } from './text.js';
 
-const EMAIL = /[a-z0-9._%+'-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
+// Tool results are hostile and can be megabytes long, so nothing here may take quadratic time.
+const MAIL_CHAR = /[a-z0-9._%+'-]/i;
+const MAIL_HOST = /[a-z0-9-]+(?:\.[a-z0-9-]+)+/iy;
 const URL_RE = /\b(?:https?|wss?|ftp|sftp|ssh|git|s3|gs):\/\/[^\s"'<>`]+/gi;
+const DOTTED = /[a-z0-9-]+(?:\.[a-z0-9-]+)*/gi;
 const DOMAIN = /\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}\b/gi;
+const DOMAIN_AT_END = new RegExp(`${DOMAIN.source.slice(0, -2)}$`, 'i');
+const MAX_HOST = 253; // the longest name DNS allows
+const MAX_PAGE = 2048;
 
 const DEST_KEY = /^(to|cc|bcc|recipients?|attendees?|invitees?|emails?|email_?address(es)?|address(es)?|urls?|uri|href|link|endpoint|webhook(_?url)?|callback(_?url)?|hosts?|hostname|domain|remote|channel|channel_?id|chat_?id|phone(_?number)?|destination|target|share_?with|user_?ids?)$/i;
 const CODE_KEY = /^(command|cmd|script|code|shell|args|argv|program|expression|query|sql)$/i;
+
+function trimEnd(text, chars) {
+  let end = text.length;
+  while (end && chars.includes(text[end - 1])) end--;
+  return text.slice(0, end);
+}
+
+/** Every email address with its position, found by working outwards from each "@". */
+function findEmails(text) {
+  const out = [];
+  let last = 0;
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    let start = at;
+    while (start > last && MAIL_CHAR.test(text[start - 1])) start--;
+    if (start === at) continue;
+    MAIL_HOST.lastIndex = at + 1;
+    const [mailHost] = MAIL_HOST.exec(text) ?? [];
+    if (mailHost) { last = at + 1 + mailHost.length; out.push({ start, end: last, value: text.slice(start, last) }); }
+  }
+  return out;
+}
+const emailsIn = (text) => findEmails(text).map((m) => m.value);
+
+function withoutEmails(text) {
+  let out = '', last = 0;
+  for (const { start, end } of findEmails(text)) { out += `${text.slice(last, start)} `; last = end; }
+  return out + text.slice(last);
+}
+
+/** Every domain name. Runs longer than any real name are read in overlapping pieces. */
+function domainsIn(text) {
+  const out = [];
+  for (const [run] of text.matchAll(DOTTED)) {
+    if (!run.includes('.')) continue;
+    for (let i = 0; i === 0 || i + MAX_HOST / 2 < run.length; i += MAX_HOST >> 1) out.push(...(run.slice(i, i + MAX_HOST).match(DOMAIN) ?? []));
+  }
+  return out;
+}
 
 function hostOf(text) {
   try {
@@ -24,7 +68,7 @@ const name = (v) => ({ kind: 'name', value: normalise(v).trim().slice(0, 300) })
 function pageOf(text) {
   try {
     const u = new URL(text);
-    const path = decodeURIComponent(u.pathname).toLowerCase().replace(/\/+$/, '');
+    const path = trimEnd(decodeURIComponent(u.pathname.slice(0, MAX_PAGE)).toLowerCase(), '/');
     return path ? `${u.hostname.replace(/\.$/, '').toLowerCase()}${path}` : null;
   } catch { return null; }
 }
@@ -46,9 +90,9 @@ function parseDestination(raw) {
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) { const r = parseUrl(text); return r.length ? r : [name(text)]; }
   const out = [];
   for (const piece of text.split(/[,;\n]/).map((p) => p.trim()).filter(Boolean)) {
-    const mails = piece.match(EMAIL);
-    if (mails) { out.push(...mails.map(email)); if ((piece.match(/@/g) || []).length > mails.length) out.push(name(piece)); continue; }
-    const bare = /^[^\s/@\\]+\.[^\s/@\\]+(?:[:/?#].*)?$/.test(piece) && hostOf(`https://${piece}`);
+    const mails = emailsIn(piece);
+    if (mails.length) { out.push(...mails.map(email)); if ((piece.match(/@/g) || []).length > mails.length) out.push(name(piece)); continue; }
+    const bare = piece.length <= MAX_PAGE && /^[^\s/@\\]+\.[^\s/@\\]+(?:[:/?#].*)?$/.test(piece) && hostOf(`https://${piece}`);
     out.push(bare ? host(bare, pageOf(`https://${piece}`)) : name(piece));
   }
   return out;
@@ -67,9 +111,9 @@ export function extractDestinations(args, destinationArgs = []) {
     if (explicit.has(key) || DEST_KEY.test(key)) add(parseDestination(text));
     else if (CODE_KEY.test(key)) {
       for (const [m] of trimmed.matchAll(URL_RE)) add(parseUrl(m));
-      for (const [m] of trimmed.matchAll(EMAIL)) add([email(m)]);
+      add(emailsIn(trimmed).map(email));
     } else if (/^[a-z][a-z0-9+.-]*:\/\/\S+$/i.test(trimmed)) add(parseUrl(trimmed));
-    else if (trimmed.match(EMAIL)?.[0] === trimmed) add([email(trimmed)]);
+    else if (emailsIn(trimmed)[0] === trimmed) add([email(trimmed)]);
   };
   walk(args ?? {}, '');
   return [...found.values()];
@@ -77,13 +121,12 @@ export function extractDestinations(args, destinationArgs = []) {
 
 /** Every address or host mentioned in a tool result. */
 export function mentionedDestinations(text) {
-  const t = normalise(text).replace(/\[\.\]|\(\.\)|\s+dot\s+/g, '.').replace(/\[at\]|\(at\)/g, '@');
+  const t = normalise(text).replace(/\[\.\]|\(\.\)|(?<!\s)\s+dot\s+/g, '.').replace(/\[at\]|\(at\)/g, '@');
   const out = new Map();
-  const mails = t.match(EMAIL) || [];
-  for (const m of mails) out.set(`email:${m}`, email(m));
+  for (const m of emailsIn(t)) out.set(`email:${m}`, email(m));
   for (const [m] of t.matchAll(URL_RE)) { const h = hostOf(m); if (h) out.set(`host:${h}`, host(h)); }
   // A mailbox at gmail.com says nothing about gmail.com itself, so remove addresses first.
-  for (const [m] of t.replace(EMAIL, ' ').matchAll(DOMAIN)) { const h = hostOf(`https://${m}`); if (h) out.set(`host:${h}`, host(h)); }
+  for (const m of new Set(domainsIn(withoutEmails(t)))) { const h = hostOf(`https://${m}`); if (h) out.set(`host:${h}`, host(h)); }
   return [...out.values()];
 }
 
@@ -91,15 +134,25 @@ export function mentionedDestinations(text) {
 export function mentionedPages(text) {
   const t = normalise(text).replace(/\[\.\]|\(\.\)/g, '.');
   const out = new Set();
-  for (const [m] of t.matchAll(URL_RE)) out.add(pageOf(m.replace(/[.,;:!?)\]}]+$/, '')));
-  for (const [m] of t.matchAll(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}\/[^\s"'<>`]+/gi)) out.add(pageOf(`https://${m.replace(/[.,;:!?)\]}]+$/, '')}`));
+  for (const [m] of t.matchAll(URL_RE)) out.add(pageOf(trimEnd(m, '.,;:!?)]}')));
+  const rest = /\/[^\s"'<>`]+/y;
+  let last = 0;
+  for (const { 0: run, index } of t.matchAll(DOTTED)) {
+    rest.lastIndex = index + run.length;
+    if (index < last || !run.includes('.') || t[rest.lastIndex] !== '/') continue;
+    const [name] = DOMAIN_AT_END.exec(run.slice(-MAX_HOST)) ?? [];
+    const [path] = (name && rest.exec(t)) || [];
+    if (!path) continue;
+    last = index + run.length + path.length;
+    out.add(pageOf(`https://${name}${trimEnd(path, '.,;:!?)]}')}`));
+  }
   out.delete(null);
   return [...out];
 }
 
 /** URLs inside a message, such as a Markdown image. Whoever opens the message contacts that host. */
 export function embeddedUrls(text) {
-  return [...text.matchAll(URL_RE)].slice(0, 50).map(([m]) => m.replace(/[)\]}]+$/, '')).flatMap((url) => { const h = hostOf(url); return h ? [{ kind: 'host', value: h, url }] : []; });
+  return [...text.matchAll(URL_RE)].slice(0, 50).map(([m]) => trimEnd(m, ')]}')).flatMap((url) => { const h = hostOf(url); return h ? [{ kind: 'host', value: h, url }] : []; });
 }
 
 /** "@acme.com" = any mailbox there, "acme.com" = that host, "*.acme.com" = its subdomains. */
