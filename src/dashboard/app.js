@@ -1,4 +1,6 @@
 // All server data is attacker-influenced, so everything is rendered as text, never as HTML.
+import { drawMap, mapModel } from './map.js';
+
 const $ = (id) => document.getElementById(id);
 const key = location.hash.slice(1);
 const VERDICT = { allow: 'Allowed', ask: 'Needs approval', deny: 'Blocked' };
@@ -34,21 +36,23 @@ const resultFor = (n) => state.events.find((e) => e.type === 'result' && e.data.
 function verdict(call) {
   const { data } = call;
   const answer = answerFor(call.seq);
-  if (!data.enforced && data.action !== 'allow') return { tone: data.action, text: `${VERDICT[data.action]} (observe only)` };
-  if (answer) return { tone: answer === 'denied' ? 'deny' : 'allow', text: ANSWER[answer] };
-  return { tone: data.action, text: VERDICT[data.action] };
+  if (!data.enforced && data.action !== 'allow') return { tone: data.action, text: `${VERDICT[data.action]} (observe only)`, stopped: false };
+  if (answer) return { tone: answer === 'denied' ? 'deny' : 'allow', text: ANSWER[answer], stopped: answer === 'denied' };
+  return { tone: data.action, text: VERDICT[data.action], stopped: data.action !== 'allow' };
 }
 
 /** The path the data took: who named the destination, whose data it is, and where it was going. */
 function trace(call) {
   const { data } = call;
   const { facts } = data;
-  const dest = facts.destinations.find((d) => d.origin === 'untrusted') ?? facts.destinations[0];
-  const match = facts.matches[0];
+  const all = [...facts.destinations, ...(facts.links ?? [])];
+  const dest = all.find((d) => d.value === data.destination) ?? all.find((d) => d.origin === 'untrusted') ?? all[0];
+  const match = dest?.match ?? facts.matches[0];
   const stop = (kind, title, where, note) => h('li', { class: `stop ${kind}` }, h('span', { class: 'dot' }), h('strong', {}, title), h('span', { class: 'where' }, where), h('span', { class: 'note' }, note));
   const stops = [];
   const call_ = (s) => `${s.tool}, call ${s.n}`;
-  if (dest?.origin === 'untrusted') stops.push(stop('untrusted', 'Destination named by a stranger', call_(dest.source), `${dest.value} first appeared here`));
+  if (dest?.pageSource) stops.push(stop('untrusted', 'Page chosen by a stranger', call_(dest.pageSource), `${dest.page} first appeared here`));
+  else if (dest?.origin === 'untrusted') stops.push(stop('untrusted', 'Destination named by a stranger', call_(dest.source), `${dest.value} first appeared here`));
   else if (facts.readUntrusted) stops.push(stop('untrusted', 'Untrusted content read', call_(facts.readUntrusted), 'It could contain instructions'));
   if (match) stops.push(stop('private', 'Private data copied', call_(match.source), `Found in the payload${match.encoding ? `, hidden with ${match.encoding}` : ''}: ${match.sample}`));
   else if (facts.readPrivate) stops.push(stop('private', 'Private data read', call_(facts.readPrivate), 'No copy found in this payload'));
@@ -80,12 +84,28 @@ function renderDetail() {
   );
 }
 
+function renderMap() {
+  const model = mapModel(calls(), verdict);
+  $('map').hidden = !model.dests.length;
+  if (!model.dests.length) return;
+  drawMap($('map-canvas'), model, { selected: state.selected, onSelect: select });
+  $('map-more').textContent = model.hidden ? `${model.hidden} more ${model.hidden === 1 ? 'destination is' : 'destinations are'} not drawn. Blocked and questioned ones are drawn first.` : '';
+}
+
+function select(seq) {
+  state.selected = seq;
+  state.followed = false;
+  render();
+}
+
+function render() { renderMap(); renderCalls(); renderDetail(); }
+
 function renderCalls() {
   const focused = document.activeElement?.dataset?.seq;
   const shown = calls().filter((c) => state.filter === 'all' || c.data.action !== 'allow');
   $('calls').replaceChildren(...shown.map((c) => {
     const v = verdict(c);
-    return h('li', {}, h('button', { type: 'button', class: `call ${v.tone}`, 'data-seq': c.seq, 'aria-current': c.seq === state.selected ? 'true' : null, onclick: () => { state.selected = c.seq; state.followed = false; renderCalls(); renderDetail(); } },
+    return h('li', {}, h('button', { type: 'button', class: `call ${v.tone}`, 'data-seq': c.seq, 'aria-current': c.seq === state.selected ? 'true' : null, onclick: () => select(c.seq) },
       h('span', { class: 'n' }, c.data.n), h('span', { class: 'tool' }, c.data.tool), h('span', { class: 'status' }, v.text), h('time', {}, time(c.ts))));
   }));
   if (!shown.length) $('calls').replaceChildren(h('li', { class: 'empty' }, state.filter === 'all' ? 'No calls in this session.' : 'Nothing was flagged in this session.'));
@@ -104,7 +124,7 @@ function renderPending(pending) {
       state.pendingIds = '?';
       poll();
     };
-    const dest = p.call.facts.destinations.map((d) => d.value).join(', ');
+    const dest = [...new Set([...p.call.facts.destinations, ...(p.call.facts.links ?? [])].map((d) => d.value))].join(', ');
     return h('article', {},
       h('div', {}, h('h2', {}, `Allow ${p.call.tool}?`), h('p', {}, p.call.reason), h('pre', { tabindex: '0' }, JSON.stringify(p.call.args, null, 2))),
       h('div', { class: 'actions' },
@@ -134,8 +154,7 @@ async function poll() {
       if (r.events.length || !wanted) {
         state.events.push(...r.events);
         if (state.followed) state.selected = calls().findLast((c) => c.data.action !== 'allow')?.seq ?? calls().at(-1)?.seq ?? null;
-        renderCalls();
-        renderDetail();
+        render();
       }
     }
     renderPending(r.pending);
@@ -158,7 +177,7 @@ async function verify() {
 
 $('sessions').addEventListener('change', (e) => {
   Object.assign(state, { session: e.target.value, events: [], selected: null, followed: true });
-  renderCalls();
+  render();
   poll();
 });
 $('filter').addEventListener('click', (e) => {
@@ -169,6 +188,8 @@ $('filter').addEventListener('click', (e) => {
   renderCalls();
 });
 
+let width = 0;
+new ResizeObserver(([{ contentRect }]) => { if (contentRect.width && contentRect.width !== width) { width = contentRect.width; renderMap(); } }).observe($('map'));
 addEventListener('hashchange', () => location.reload());
 poll();
 verify();

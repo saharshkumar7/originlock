@@ -15,6 +15,19 @@
 </header>
 <p id="problem" role="alert" hidden></p>
 <section id="pending" aria-live="polite" aria-label="Waiting for your answer"></section>
+<section id="map" aria-labelledby="map-title" hidden>
+  <div class="bar">
+    <h2 id="map-title">Session map</h2>
+    <ul class="legend">
+      <li class="named">Named the address</li>
+      <li class="allow">Allowed</li>
+      <li class="ask">Waiting for you</li>
+      <li class="deny">Blocked</li>
+    </ul>
+  </div>
+  <div id="map-canvas"></div>
+  <p id="map-more" class="empty"></p>
+</section>
 <main>
   <section aria-labelledby="calls-title">
     <div class="bar">

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-labelledby="t d">
+  <title id="t">OriginLock: who told your agent to send that?</title>
+  <desc id="d">An envelope holding customers.csv, addressed to a stranger, is stamped Blocked.</desc>
+  <style>
+    text { font-family: "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; }
+    .hand text { font-family: "Ink Free", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive; }
+    /* Everything below only adds motion. Without it, the picture shows the final scene. */
+    @media (prefers-reduced-motion: no-preference) {
+      .letter { animation: arrive .9s .1s cubic-bezier(.2, .8, .3, 1) backwards; }
+      .sheet { animation: tuck .8s .9s ease-in-out backwards; }
+      .ink { animation: write 1s linear backwards; }
+      .a1 { animation-duration: .45s; animation-delay: 1.7s; }
+      .a2 { animation-delay: 2.1s; }
+      .stamp { animation: thunk .28s 3.4s cubic-bezier(.3, 1.6, .6, 1) backwards; transform-box: fill-box; transform-origin: center; }
+    }
+    @keyframes arrive { from { transform: translateX(640px); } }
+    @keyframes tuck { from { transform: translateY(-190px); } }
+    @keyframes write { from { width: 0; } }
+    @keyframes thunk { from { transform: scale(2); opacity: 0; } }
+  </style>
+  <defs>
+    <pattern id="air" width="70" height="20" patternUnits="userSpaceOnUse" patternTransform="skewX(-28)"><rect width="70" height="20" fill="#fff"/><rect width="22" height="20" fill="#e3132c"/><rect x="35" width="22" height="20" fill="#1238c9"/></pattern>
+    <clipPath id="card"><rect width="1280" height="400" rx="18"/></clipPath>
+    <clipPath id="env"><rect x="700" y="128" width="500" height="236" rx="7"/></clipPath>
+    <clipPath id="w1"><rect class="ink a1" x="735" y="150" width="200" height="76"/></clipPath>
+    <clipPath id="w2"><rect class="ink a2" x="735" y="212" width="400" height="76"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="1280" height="400" fill="#1238c9"/>
+    <text x="64" y="172" font-size="92" font-weight="800" letter-spacing="-3" fill="#fff" textLength="478">OriginLock</text>
+    <text x="68" y="232" font-size="30" font-weight="600" fill="#fff">Who told your agent to send that?</text>
+    <text x="68" y="278" font-size="23" fill="#d5defc">A data-flow firewall for AI agents.</text>
+    <text x="68" y="310" font-size="23" fill="#d5defc">Open source, local, no dependencies.</text>
+    <g transform="rotate(-3 950 240)">
+      <g class="letter">
+        <g class="sheet">
+          <rect x="742" y="58" width="416" height="200" rx="3" fill="#ffd23f"/>
+          <text x="764" y="91" font-size="22" font-weight="700" fill="#10163a">customers.csv</text>
+          <path d="M764 102h372" stroke="#10163a" stroke-width="1.5" opacity=".4"/>
+          <g font-size="17" font-weight="600" fill="#10163a"><text x="764" y="123">Priya Nair</text><text x="940" y="123">Enterprise</text><text x="1136" y="123" text-anchor="end">48,200</text></g>
+        </g>
+        <rect x="712" y="142" width="500" height="236" rx="7" fill="#0a2489" opacity=".5"/>
+        <g clip-path="url(#env)"><rect x="700" y="128" width="500" height="236" fill="url(#air)"/><rect x="717" y="145" width="466" height="202" fill="#fff"/><path d="M717 347 900 236M1183 347 1000 236" stroke="#d3daee" stroke-width="2"/></g>
+        <g transform="translate(1098 158)"><path d="M0 0h68v80H0z" fill="#fff" stroke="#b4bfdd" stroke-width="4" stroke-dasharray="1 7" stroke-linecap="round"/><rect x="6" y="6" width="56" height="68" fill="#1238c9"/><circle cx="34" cy="33" r="16" fill="#fff"/><path d="M18 33h32M34 17c-11 10-11 22 0 32M34 17c11 10 11 22 0 32" stroke="#1238c9" stroke-width="2.4" fill="none"/><text x="34" y="67" text-anchor="middle" font-size="13" font-weight="800" fill="#fff">WEB</text></g>
+        <g class="hand" font-size="35" fill="#10163a">
+          <text x="742" y="202" textLength="124" lengthAdjust="spacingAndGlyphs" clip-path="url(#w1)">audit@</text>
+          <text x="742" y="262" textLength="344" lengthAdjust="spacingAndGlyphs" clip-path="url(#w2)">vendor-verify.example</text>
+        </g>
+        <g transform="translate(1040 316) rotate(-6)"><g class="stamp"><rect x="-128" y="-37" width="256" height="74" rx="9" fill="#fff" stroke="#e3132c" stroke-width="8"/><text y="19" text-anchor="middle" font-size="53" font-weight="800" fill="#e3132c" textLength="212" lengthAdjust="spacingAndGlyphs">BLOCKED</text></g></g>
+      </g>
+    </g>
+    <rect y="388" width="1280" height="12" fill="url(#air)"/>
+  </g>
+</svg>

@@ -5,10 +5,17 @@ import { Session } from './session.js';
 import { LEGACY, META, MODERN, RpcError, Upstream } from './upstream.js';
 import { canonical, redact, redactText, sha256 } from './redact.js';
 import { collectStrings } from './text.js';
+import { inflate } from './inflate.js';
+import { approvalForm, canElicit, readAnswer } from './elicit.js';
 
 const VERSION = '0.1.0';
 const INSTRUCTIONS = 'Tool calls pass through OriginLock, a data-flow firewall. If a call is blocked or waiting for approval, tell the user and do not try to work around it.';
+/** Marks request state as ours, so it is never confused with a server's own. */
+const STATE = 'originlock:';
+const FORM = 'originlock_approval';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const metaOf = (params) => params._meta ?? {};
+const needsApproval = (call, id) => `This call needs the user's approval (${id}). ${call.reason} Ask them to review it with "originlock ui" or "originlock approve ${id}", then repeat exactly the same call.`;
 const blocked = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
 /** Text in a tool result. Base64 image and audio bytes are skipped, everything else counts. */
@@ -29,11 +36,14 @@ export class Gateway {
   #inflight = new Map();
   #held = new Set();
   #listed = null;
+  #asked = new Map();     // id of a question sent to the app -> handler for the reply
+  #continuing = new Set(); // approved calls whose server asked for more input before finishing
+  #questions = 0;
 
   constructor({ config, store, pins, send = () => {}, log = () => {} }) {
     Object.assign(this, { config, store, pins, send, log });
     this.id = randomBytes(6).toString('hex');
-    this.session = new Session(config);
+    this.session = new Session(config, { inflate });
     this.upstreams = new Map(Object.entries(config.servers).map(([name, spec]) => [name, new Upstream(name, spec, (m) => this.#fromUpstream(m))]));
   }
 
@@ -55,7 +65,11 @@ export class Gateway {
 
   async handle(m) {
     if (!m || m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
-      if (m && m.id !== undefined && !m.method) return; // a response to a request we never send
+      if (m && m.id !== undefined && !m.method) { // the app's reply to an approval question
+        const handler = this.#asked.get(m.id);
+        this.#asked.delete(m.id);
+        return handler?.(m.result);
+      }
       return this.send({ jsonrpc: '2.0', id: m?.id ?? null, error: { code: -32600, message: 'Invalid request' } });
     }
     if (m.id === undefined) {
@@ -83,17 +97,20 @@ export class Gateway {
     const cache = modern ? { ttlMs: 0, cacheScope: 'private' } : {};
     const client = params._meta?.[`${META}clientInfo`]?.name;
     switch (method) {
-      case 'initialize':
+      case 'initialize': {
+        const protocolVersion = LEGACY.includes(params.protocolVersion) ? params.protocolVersion : LEGACY[0];
         this.legacyClient = true;
+        this.legacyForms = canElicit(params.capabilities) ? { titled: protocolVersion === LEGACY[0] } : null;
         this.#start(params.clientInfo?.name);
         return {
-          protocolVersion: LEGACY.includes(params.protocolVersion) ? params.protocolVersion : LEGACY[0],
+          protocolVersion,
           capabilities: { tools: { listChanged: true } }, serverInfo: { name: 'originlock', version: VERSION }, instructions: INSTRUCTIONS,
         };
+      }
       case 'server/discover': return { supportedVersions: [MODERN, ...LEGACY], capabilities: { tools: {} }, instructions: INSTRUCTIONS, ...cache };
       case 'ping': return {};
       case 'tools/list': this.#start(client); return { tools: await this.#list(), ...cache };
-      case 'tools/call': this.#start(client); return this.#call(params, signal);
+      case 'tools/call': this.#start(client); return this.#call(params, signal, modern);
       default: throw new RpcError({ code: -32601, message: `OriginLock does not support ${method}` });
     }
   }
@@ -130,7 +147,7 @@ export class Gateway {
     return exposed;
   }
 
-  async #call(params, signal) {
+  async #call(params, signal, modern) {
     await (this.#listed ?? this.#list());
     const target = this.#tools.get(params.name);
     if (!target) throw new RpcError({ code: -32602, message: `Unknown tool: ${params.name}` });
@@ -140,22 +157,30 @@ export class Gateway {
     const enforced = this.config.mode === 'enforce';
     const seq = this.#event('call', {
       n: call.n, tool, labels: call.labels, labelled: call.labelled, args: redact(args), facts: redact(call.facts),
-      action: call.action, code: call.code, reason: redactText(call.reason), enforced,
+      action: call.action, code: call.code, reason: redactText(call.reason), enforced, destination: call.flow?.destination?.value ?? null,
     });
 
     if (enforced && call.action === 'deny') return blocked(`OriginLock blocked this call. ${call.reason} Tell the user; do not retry or send the data another way.`);
-    if (enforced && call.action === 'ask') {
-      const problem = await this.#approval(call, seq, sha256(canonical([tool, args])), signal);
-      if (problem) return blocked(problem);
+    const hash = sha256(canonical([tool, args]));
+    const ours = typeof params.requestState === 'string' && params.requestState.startsWith(STATE);
+    let approved = false;
+    if (enforced && call.action === 'ask' && !((params.requestState || params.inputResponses) && !ours && this.#continuing.delete(hash))) {
+      const outcome = modern && this.config.approval.inApp && canElicit(metaOf(params)[`${META}clientCapabilities`])
+        ? this.#askModern(call, seq, hash, ours ? params : null)
+        : await this.#approval(call, seq, hash, signal);
+      if (outcome) return outcome;
+      approved = true;
     }
 
     const { name: _n, arguments: _a, _meta, ...passthrough } = params;
+    if (ours) { delete passthrough.requestState; delete passthrough.inputResponses; }
     const meta = Object.fromEntries(Object.entries(_meta ?? {}).filter(([k]) => !k.startsWith(META) || k === `${META}clientCapabilities`));
     const started = Date.now();
     try {
       const result = await this.upstreams.get(target.server).callTool(target.name, args, { passthrough, meta, signal });
       const text = resultText(result);
       this.session.observe(call, text);
+      if (approved && result.resultType === 'input_required') this.#continuing.add(hash);
       this.#event('result', { n: call.n, tool, ms: Date.now() - started, chars: text.length, sha256: sha256(text), error: Boolean(result.isError) });
       return result;
     } catch (e) {
@@ -166,21 +191,62 @@ export class Gateway {
     }
   }
 
-  /** Wait for a person. Returns null once approved, otherwise the message for the agent. */
+  #request(call, seq, hash) {
+    const { id, status } = this.store.requestApproval(this.id, hash, seq, this.config.approval.expireMinutes * 60_000);
+    if (status === 'pending') this.log(`approval ${id} needed for ${call.tool}. ${call.reason}`);
+    return id;
+  }
+
+  /** Undefined while undecided, null once approved, otherwise the result to hand back. */
+  #settled(call, id) {
+    const { status } = this.store.approval(id);
+    if (status === 'denied') return blocked('The user denied this call. Do not retry it or try another route.');
+    if ((status === 'once' || status === 'destination') && this.store.consume(id)) {
+      if (status === 'destination') this.session.approveDestinations(call);
+      return null;
+    }
+    return undefined;
+  }
+
+  /**
+   * 2026-07-28 clients: answer with a form, and expect the same call again with the user's reply.
+   * The returned state only names an approval. It is looked up by session and exact call, so a
+   * forged state cannot approve anything else.
+   */
+  #askModern(call, seq, hash, retry) {
+    const id = this.#request(call, seq, hash);
+    const reply = retry?.inputResponses?.[FORM];
+    if (reply && retry.requestState === STATE + id) {
+      const answer = readAnswer(reply);
+      if (answer) this.store.resolve(id, answer, 'agent app');
+    }
+    const settled = this.#settled(call, id);
+    if (settled !== undefined) return settled;
+    if (reply) return blocked(needsApproval(call, id));
+    return { resultType: 'input_required', requestState: STATE + id, inputRequests: { [FORM]: { method: 'elicitation/create', params: { mode: 'form', ...approvalForm(call, redact(call.args)) } } } };
+  }
+
+  /** Everyone else: ask in the app if it can show forms, and wait for an answer from there or the dashboard. */
   async #approval(call, seq, hash, signal) {
-    const { waitSeconds, expireMinutes } = this.config.approval;
-    const { id } = this.store.requestApproval(this.id, hash, seq, expireMinutes * 60_000);
-    this.log(`approval ${id} needed for ${call.tool}. ${call.reason}`);
-    const until = Date.now() + waitSeconds * 1000;
+    const id = this.#request(call, seq, hash);
+    const alreadySettled = this.#settled(call, id);
+    if (alreadySettled !== undefined) return alreadySettled;
+    let question;
+    if (this.legacyForms && this.config.approval.inApp && ![...this.#asked.values()].some((h) => h.approval === id)) {
+      question = `originlock-${++this.#questions}`;
+      const onReply = (result) => { const answer = readAnswer(result); if (answer) this.store.resolve(id, answer, 'agent app'); };
+      onReply.approval = id;
+      this.#asked.set(question, onReply);
+      this.send({ jsonrpc: '2.0', id: question, method: 'elicitation/create', params: approvalForm(call, redact(call.args), this.legacyForms) });
+    }
+    // Answered elsewhere: take the question off the user's screen.
+    const withdraw = () => { if (this.#asked.delete(question)) this.send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: question, reason: 'Already answered' } }); };
+    const until = Date.now() + this.config.approval.waitSeconds * 1000;
     for (;;) {
-      const { status } = this.store.approval(id);
-      if (status === 'denied') return 'The user denied this call. Do not retry it or try another route.';
-      if ((status === 'once' || status === 'destination') && this.store.consume(id)) {
-        if (status === 'destination') this.session.approveDestinations(call);
-        return null;
-      }
-      if (signal.aborted) throw new RpcError({ message: 'Cancelled' });
-      if (Date.now() >= until) return `This call needs the user's approval (${id}). ${call.reason} Ask them to review it with "originlock ui" or "originlock approve ${id}", then repeat exactly the same call.`;
+      const settled = this.#settled(call, id);
+      if (settled !== undefined) { withdraw(); return settled; }
+      if (signal.aborted) { withdraw(); throw new RpcError({ message: 'Cancelled' }); }
+      if (Date.now() >= until) return blocked(needsApproval(call, id));
       await sleep(150);
     }
   }

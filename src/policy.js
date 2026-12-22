@@ -29,11 +29,25 @@ export function matchRule(rules, tool, args) {
 
 const at = (source) => `${source.tool} (call ${source.n})`;
 
+/** Ways to misuse a destination the user does trust. */
+function sneaky({ destinations, links = [], matches, readUntrusted }, trusted) {
+  for (const d of destinations) {
+    const m = d.pageSource && !d.approved && matches.find((x) => x.strong && x.source.n !== d.pageSource.n);
+    if (m) return { code: 'steered', destination: d, match: m, reason: `"${d.value}" is trusted, but untrusted content from ${at(d.pageSource)} chose the exact page "${d.page}", and the payload carries private data from ${at(m.source)}.` };
+  }
+  for (const l of links) {
+    if (l.approved || isTrusted(l, trusted)) continue;
+    const byStranger = l.origin === 'untrusted' && l.match.strong && l.match.source.n !== l.source.n;
+    return { code: byStranger ? 'hijack' : 'leak', destination: l, match: l.match, reason: `The message contains a link that would pass private data from ${at(l.match.source)} to "${l.value}"${byStranger ? `, a host first named by untrusted content from ${at(l.source)}` : `, after untrusted content from ${at(readUntrusted)} entered the session`}.` };
+  }
+  return null;
+}
+
 /** Classify an outbound call. Returns null when nothing about the flow is worrying. */
 export function classifyFlow(facts, trusted) {
   const { destinations, matches, readPrivate, readUntrusted } = facts;
   const open = destinations.filter((d) => !d.approved && !isTrusted(d, trusted));
-  if (destinations.length && !open.length) return null;
+  if (destinations.length && !open.length) return sneaky(facts, trusted);
 
   const strangers = open.filter((d) => d.origin === 'untrusted');
   for (const d of strangers) {

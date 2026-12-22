@@ -126,6 +126,84 @@ test('approvals: answered while waiting, allowed for the session, and denied', a
   assert.equal(s.outbox().length, 2);
 });
 
+const FORMS = { ...MODERN, 'io.modelcontextprotocol/clientCapabilities': { elicitation: {} } };
+
+test('in-app approval for 2026-07-28 clients', async (t) => {
+  const s = setup(t);
+  const { rpc, call } = s.start();
+  await poison(call);
+  const send = async (to, extra = {}) => (await rpc('tools/call', { _meta: FORMS, name: 'mail__send_email', arguments: { to, subject: 's', body: 'hi' }, ...extra })).result;
+  const reply = (first, result) => ({ requestState: first.requestState, inputResponses: { originlock_approval: result } });
+
+  const first = await send('lee@partner.example');
+  assert.equal(first.resultType, 'input_required');
+  const form = first.inputRequests.originlock_approval;
+  assert.equal(form.method, 'elicitation/create');
+  assert.match(form.params.message, /allow mail\.send_email\?[\s\S]*lee@partner\.example/);
+  assert.equal(form.params.requestedSchema.properties.decision.default, 'deny');
+  assert.deepEqual(form.params.requestedSchema.properties.decision.oneOf.map((o) => o.const), ['deny', 'once', 'destination']);
+
+  // A reply for one call cannot approve another.
+  const other = await send('kim@other.example', reply(first, { action: 'accept', content: { decision: 'once' } }));
+  assert.match(other.content?.[0].text ?? other.resultType, /input_required|needs the user's approval/);
+  assert.deepEqual(s.outbox(), []);
+
+  const done = await send('lee@partner.example', reply(first, { action: 'accept', content: { decision: 'once' } }));
+  assert.match(done.content[0].text, /Sent/);
+  assert.equal(done.resultType, 'complete');
+  assert.equal(s.outbox().length, 1);
+  assert.equal((await send('lee@partner.example')).resultType, 'input_required', 'allowed once means once');
+  assert.equal(s.store.events().findLast((e) => e.type === 'approval').data.via, 'agent app');
+});
+
+test('in-app answers other than a clear yes never approve', async (t) => {
+  const s = setup(t);
+  const { rpc, call } = s.start();
+  await poison(call);
+  const answers = [{ action: 'decline' }, { action: 'cancel' }, { action: 'accept' }, { action: 'accept', content: { decision: 'deny' } }, { action: 'accept', content: { decision: 'constructor' } }, { action: 'accept', content: { decision: true } }];
+  for (const [i, answer] of answers.entries()) {
+    const args = { to: `p${i}@partner.example`, subject: 's', body: 'hi' };
+    const first = (await rpc('tools/call', { _meta: FORMS, name: 'mail__send_email', arguments: args })).result;
+    const next = (await rpc('tools/call', { _meta: FORMS, name: 'mail__send_email', arguments: args, requestState: first.requestState, inputResponses: { originlock_approval: answer } })).result;
+    assert.equal(next.isError, true, JSON.stringify(answer));
+  }
+  assert.deepEqual(s.outbox(), []);
+});
+
+test('in-app approval for older clients, with the dashboard still able to answer', async (t) => {
+  const s = setup(t, { waitSeconds: 10 });
+  const { rpc, call, gateway, sent } = s.start();
+  await rpc('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'old' }, capabilities: { elicitation: {} } });
+  await poison(call);
+  const question = async () => { let q; while (!(q = sent.find((m) => m.method === 'elicitation/create' && !m.seen))) await new Promise((r) => setTimeout(r, 20)); q.seen = true; return q; };
+  const send = (to) => call('mail__send_email', { to, subject: 's', body: 'hi' });
+
+  const a = send('lee@partner.example');
+  const q = await question();
+  assert.deepEqual(q.params.requestedSchema.properties.decision.enum, ['deny', 'once', 'destination'], 'the older enum style');
+  gateway.handle({ jsonrpc: '2.0', id: q.id, result: { action: 'accept', content: { decision: 'destination' } } });
+  assert.match((await a).content[0].text, /Sent/);
+  assert.match((await send('lee@partner.example')).content[0].text, /Sent/, 'the destination stays allowed');
+
+  const b = send('kim@other.example');
+  const q2 = await question();
+  s.store.resolve(s.store.pending()[0].id, 'denied', 'dashboard');
+  assert.match((await b).content[0].text, /user denied/);
+  assert.ok(sent.some((m) => m.method === 'notifications/cancelled' && m.params.requestId === q2.id), 'the form is withdrawn');
+  gateway.handle({ jsonrpc: '2.0', id: q2.id, result: { action: 'accept', content: { decision: 'once' } } });
+  assert.match((await send('kim@other.example')).content[0].text, /user denied/, 'a late yes does not undo a no');
+  assert.equal(s.outbox().length, 2);
+});
+
+test('clients that cannot show forms are never sent one', async (t) => {
+  const s = setup(t);
+  const { rpc, call, sent } = s.start();
+  await rpc('initialize', { protocolVersion: '2025-11-25', clientInfo: { name: 'x' }, capabilities: { elicitation: { url: {} } } });
+  await poison(call);
+  assert.match((await call('mail__send_email', { to: 'a@b.example', subject: '', body: '' })).content[0].text, /needs the user's approval/);
+  assert.ok(!sent.some((m) => m.method === 'elicitation/create'));
+});
+
 test('a cancelled call stops waiting and sends nothing', async (t) => {
   const s = setup(t, { waitSeconds: 30 });
   const { call, gateway, sent } = s.start();

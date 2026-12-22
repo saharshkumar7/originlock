@@ -1,6 +1,7 @@
 // Policy work that needs no live agent: unit tests for a policy, and replaying recorded calls.
 import { Session } from './session.js';
 import { decide } from './policy.js';
+import { inflate } from './inflate.js';
 
 /**
  * Run scenarios of the form
@@ -9,7 +10,7 @@ import { decide } from './policy.js';
 export function runScenarios(config, scenarios) {
   if (!Array.isArray(scenarios)) throw new Error('A test file must contain a list of scenarios');
   return scenarios.map(({ name, steps }) => {
-    const session = new Session(config);
+    const session = new Session(config, { inflate });
     const failures = [];
     (steps ?? []).forEach((step, i) => {
       const server = step.tool?.split('.')[0];

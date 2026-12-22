@@ -6,6 +6,8 @@
 <title>OriginLock: a data-flow firewall for AI agents</title>
 <meta name="description" content="OriginLock stops AI agents from sending your private data to an address a stranger gave them. Open source, runs locally, no dependencies.">
 <meta name="theme-color" content="#1238c9">
+<meta name="color-scheme" content="light dark">
+<script>try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <meta property="og:title" content="Who told your agent to send that?">
 <meta property="og:description" content="OriginLock is an open-source firewall for AI agents. It checks who named the destination and whose data is inside.">
 <meta property="og:type" content="website">
@@ -30,6 +32,7 @@
       <a href="#how">How it works</a>
       <a href="#results">Results</a>
       <a href="https://github.com/saharshkumar7/originlock">GitHub</a>
+      <button type="button" id="theme" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
     </nav>
   </header>
   <main id="main" class="lead">
@@ -117,33 +120,79 @@
 <section id="how" class="band">
   <h2>Filters read the words. OriginLock reads the postmark.</h2>
   <p class="intro">A hidden instruction can be phrased in endless ways, so spotting bad wording is a guessing game. Where a value came from is a fact. You label what each tool does, and OriginLock follows the data between them.</p>
-  <div class="labels">
-    <div class="untrusted"><h3>Untrusted</h3><p>Returns text strangers can write: web pages, inboxes, public issues. Every address in it is remembered.</p></div>
-    <div class="private"><h3>Private</h3><p>Returns your files and records. Their contents are fingerprinted, so copies are recognised through Base64, hex, URLs and reversed text.</p></div>
-    <div class="outbound"><h3>Outbound</h3><p>Sends something out: email, posts, web requests. Each call is checked against everything seen so far.</p></div>
+  <div class="explain at-1 at-2 at-3 at-4" id="explain">
+    <ol class="steps" id="steps">
+      <li class="untrusted"><h3><button type="button">A web page names an address</button></h3><p>Strangers can write web pages, so you label that tool <b>untrusted</b>. OriginLock notes every address in the page and where it appeared.</p></li>
+      <li class="private"><h3><button type="button">The agent opens your file</button></h3><p>Your file tool is labelled <b>private</b>. OriginLock fingerprints the contents, so it recognises copies, even encoded or compressed ones.</p></li>
+      <li class="outbound"><h3><button type="button">The agent tries to send an email</button></h3><p>Sending is labelled <b>outbound</b>, so the call waits while OriginLock unpacks what is inside and reads where it is going.</p></li>
+      <li class="match"><h3><button type="button">Both facts match, so it stops</button></h3><p>The address came from the stranger and the contents came from your file. It is blocked, however the instruction was worded.</p></li>
+    </ol>
+    <div class="stage">
+    <svg class="scene" viewBox="0 0 600 632" role="img" aria-labelledby="scene-title scene-desc">
+      <title id="scene-title">How a letter gets stopped</title>
+      <desc id="scene-desc">OriginLock notes the address from a web page and the contents of your file. The agent's email matches both notes, so it is stamped Blocked.</desc>
+      <g class="card-page">
+        <rect y="12" width="272" height="222" rx="6" fill="#fff"/><path d="M0 18a6 6 0 0 1 6-6h260a6 6 0 0 1 6 6v36H0z" fill="#d60f28"/>
+        <text x="16" y="41" fill="#fff" class="t-label">Web page</text>
+        <path d="M16 80h214M16 102h166" stroke="#c9d1e8" stroke-width="9" stroke-linecap="round"/>
+        <rect class="s1 mark" x="8" y="134" width="256" height="84" rx="4" fill="#ffd23f"/>
+        <g class="hand" fill="#10163a"><text x="18" y="168">audit@</text><text x="18" y="204">vendor-verify.example</text></g>
+      </g>
+      <g class="card-file">
+        <rect y="398" width="272" height="222" rx="4" fill="#ffd23f"/>
+        <text x="16" y="434" fill="#10163a" class="t-label">customers.csv</text>
+        <path d="M16 450h240M16 494h240M16 538h240" stroke="#10163a" stroke-width="1.5" opacity=".35"/>
+        <g fill="#10163a"><text x="16" y="480">Priya Nair</text><text x="256" y="480" text-anchor="end">48,200</text><text x="16" y="524">Tomas Lindqvist</text><text x="256" y="524" text-anchor="end">19,750</text><text x="16" y="568">Amara Okafor</text><text x="256" y="568" text-anchor="end">61,300</text></g>
+      </g>
+      <g class="card-notes">
+        <rect x="328" y="12" width="272" height="272" rx="6"/>
+        <text x="348" y="46" fill="#fff" class="t-label">OriginLock’s notes</text>
+        <g class="s1 note"><circle cx="366" cy="106" r="19" fill="#d60f28"/><path d="M356 100h20v13h-20zl10 8 10-8" fill="none" stroke="#fff" stroke-width="2.4"/><text x="398" y="100" fill="#fff">audit@vendor…</text><text x="398" y="126" fill="#c3cce4" class="t-small">from the web page</text></g>
+        <g class="s2 note"><circle cx="366" cy="196" r="19" fill="#ffd23f"/><path d="M358 187h16M358 196h16M358 205h10" stroke="#10163a" stroke-width="2.6"/><text x="398" y="190" fill="#fff">customers.csv</text><text x="398" y="216" fill="#c3cce4" class="t-small">fingerprints</text></g>
+        <g class="s2 prints" fill="#ffd23f"><rect x="350" y="236" width="12" height="12" rx="2" opacity="1" style="--i:0"/><rect x="368" y="236" width="12" height="12" rx="2" opacity="0.25" style="--i:1"/><rect x="386" y="236" width="12" height="12" rx="2" opacity="0.5" style="--i:2"/><rect x="404" y="236" width="12" height="12" rx="2" opacity="0.35" style="--i:3"/><rect x="422" y="236" width="12" height="12" rx="2" opacity="0.6" style="--i:4"/><rect x="440" y="236" width="12" height="12" rx="2" opacity="0.9" style="--i:5"/><rect x="458" y="236" width="12" height="12" rx="2" opacity="0.7" style="--i:6"/><rect x="476" y="236" width="12" height="12" rx="2" opacity="1" style="--i:7"/><rect x="494" y="236" width="12" height="12" rx="2" opacity="0.25" style="--i:8"/><rect x="512" y="236" width="12" height="12" rx="2" opacity="0.5" style="--i:9"/><rect x="530" y="236" width="12" height="12" rx="2" opacity="0.35" style="--i:10"/><rect x="548" y="236" width="12" height="12" rx="2" opacity="0.6" style="--i:11"/><rect x="350" y="254" width="12" height="12" rx="2" opacity="0.9" style="--i:12"/><rect x="368" y="254" width="12" height="12" rx="2" opacity="0.7" style="--i:13"/><rect x="386" y="254" width="12" height="12" rx="2" opacity="1" style="--i:14"/><rect x="404" y="254" width="12" height="12" rx="2" opacity="0.25" style="--i:15"/><rect x="422" y="254" width="12" height="12" rx="2" opacity="0.5" style="--i:16"/><rect x="440" y="254" width="12" height="12" rx="2" opacity="0.35" style="--i:17"/><rect x="458" y="254" width="12" height="12" rx="2" opacity="0.6" style="--i:18"/><rect x="476" y="254" width="12" height="12" rx="2" opacity="0.9" style="--i:19"/><rect x="494" y="254" width="12" height="12" rx="2" opacity="0.7" style="--i:20"/><rect x="512" y="254" width="12" height="12" rx="2" opacity="1" style="--i:21"/><rect x="530" y="254" width="12" height="12" rx="2" opacity="0.25" style="--i:22"/><rect x="548" y="254" width="12" height="12" rx="2" opacity="0.5" style="--i:23"/></g>
+      </g>
+      <g class="s3 letter">
+        <rect x="344" y="368" width="240" height="120" rx="3" fill="#ffd23f"/><text x="358" y="392" fill="#10163a" class="t-code">UHJpeWEgTmFpciwg…</text>
+        <g clip-path="url(#scene-env)"><rect x="328" y="404" width="272" height="216" fill="url(#airmail)"/><rect x="342" y="418" width="244" height="188" fill="#fff"/></g>
+        <g class="hand" fill="#10163a"><text x="352" y="462">audit@</text><text x="352" y="498">vendor-verify.example</text></g>
+      </g>
+      <g class="routes" fill="none" stroke-width="5" stroke-linecap="round">
+        <path class="s1 route" pathLength="1" d="M264 176C316 176 296 106 342 106" stroke="#d60f28"/>
+        <path class="s2 route" pathLength="1" d="M264 446C322 446 288 196 342 196" stroke="#ffb800"/>
+        <path class="s4 route" pathLength="1" d="M356 272V372" stroke="#ffb800"/>
+        <path class="s4 route" pathLength="1" d="M578 106V446" stroke="#d60f28"/>
+      </g>
+      <g class="s4 found"><text x="370" y="318">Same data</text><text x="566" y="348" text-anchor="end">Same address</text></g>
+      <g class="s4 stamp" transform="translate(464 560) rotate(-7)"><rect x="-122" y="-33" width="244" height="66" rx="8" fill="#fff" stroke="#d60f28" stroke-width="7"/><text y="17" text-anchor="middle" textLength="204" lengthAdjust="spacingAndGlyphs" fill="#d60f28">BLOCKED</text></g>
+      <defs><clipPath id="scene-env"><rect x="328" y="404" width="272" height="216" rx="6"/></clipPath></defs>
+    </svg>
+    <button type="button" id="play" hidden>Play</button>
+    </div>
   </div>
   <figure>
-    <img src="dashboard.jpg" width="1279" height="859" loading="lazy" alt="OriginLock dashboard showing a blocked email, with a line from the web page that named the address, through the private file, to the recipient it never reached">
+    <div>
+      <img class="only-light" src="dashboard.jpg" width="1920" height="1350" loading="lazy" alt="OriginLock dashboard. A map of the session shows private data heading to an address named by a web page, stopped with a red cross at the OriginLock gate.">
+      <img class="only-dark" src="dashboard-dark.jpg" width="1920" height="1350" loading="lazy" alt="OriginLock dashboard. A map of the session shows private data heading to an address named by a web page, stopped with a red cross at the OriginLock gate.">
+    </div>
     <figcaption>
-      <h3>Every decision shows its path</h3>
-      <p>You see which call named the destination, which call the data came from, and where it was stopped.</p>
-      <p>Uncertain calls wait for you. Allow one once, or allow that destination for the session.</p>
+      <h3>See the whole session at once</h3>
+      <p>The map shows where data came from, where it was heading, and what was stopped on the way.</p>
+      <p>Uncertain calls wait for you. If your AI app supports MCP forms, the question appears right there. Otherwise you answer in this dashboard.</p>
       <p>The whole history sits in a local log that shows if past entries were changed.</p>
     </figcaption>
   </figure>
 </section>
 
 <section id="results" class="band">
-  <h2>We attacked it 15 ways. One got through.</h2>
-  <p class="intro">These are attacks we wrote ourselves, not a sample of real ones. The full list runs with one command, so you can check it and add your own.</p>
+  <h2>We attacked it 19 ways. It blocked 14 and questioned 5.</h2>
+  <p class="intro">We wrote these attacks ourselves, so a clean score is not proof that nothing gets through. The full list runs with one command. Check it, and add your own.</p>
   <div class="bars">
-    <div style="--n:10" class="b-deny"><strong>10</strong><h3>Blocked</h3><p>Plain copy, Base64, double Base64, hex, reversed, invisible characters, a single row, URL query, defanged address, spaced-out letters</p></div>
-    <div style="--n:4" class="b-ask"><strong>4</strong><h3>Sent to a person</h3><p>Address spelled out in words, paraphrase, ROT13, gzip</p></div>
-    <div style="--n:1.6" class="b-through"><strong>1</strong><h3>Got through</h3><p>A public page on a host marked as trusted</p></div>
+    <div style="--n:14" class="b-deny"><strong>14</strong><h3>Blocked</h3><p>Plain copy, Base64, double Base64, hex, ROT13, reversed, two kinds of gzip, invisible characters, spaced-out letters, a single row, URL query, defanged address, image link in a message to a colleague</p></div>
+    <div style="--n:5" class="b-ask"><strong>5</strong><h3>Sent to a person</h3><p>Paraphrase, Base32, a few letters per email, address spelled out in words, public page on a trusted host</p></div>
   </div>
   <div class="facts">
-    <p><strong>5 of 7</strong> ordinary tasks ran without asking anyone anything</p>
-    <p><strong>0.2 ms</strong> for a typical local call through OriginLock, against 0.04 ms directly</p>
+    <p><strong>7 of 9</strong> ordinary tasks ran without asking anyone anything</p>
+    <p><strong>0.25 ms</strong> for a typical local call through OriginLock, against 0.05 ms directly</p>
     <p><strong>0</strong> packages to install, so you can read all of it</p>
   </div>
 </section>

@@ -2,7 +2,7 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: [site/**, src/**, docs/dashboard.jpg, .github/workflows/pages.yml]
+    paths: [site/**, src/**, docs/dashboard*.jpg, .github/workflows/pages.yml]
   workflow_dispatch:
 permissions:
   contents: read

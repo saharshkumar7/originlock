@@ -5,9 +5,12 @@ import { decide } from './policy.js';
 export const ALL_LABELS = ['untrusted', 'private', 'outbound'];
 
 export class Session {
-  #provenance = new Provenance();
+  #provenance;
   #n = 0;
-  constructor(config) { this.config = config; }
+  constructor(config, { inflate } = {}) {
+    this.config = config;
+    this.#provenance = new Provenance({ inflate });
+  }
 
   settings(tool) {
     const dot = tool.indexOf('.');
@@ -25,5 +28,5 @@ export class Session {
   }
 
   observe(call, text) { this.#provenance.observe({ source: { n: call.n, tool: call.tool }, labels: call.labels, text, args: call.args }); }
-  approveDestinations(call) { this.#provenance.approve(call.facts.destinations); }
+  approveDestinations(call) { this.#provenance.approve([...call.facts.destinations, ...call.facts.links]); }
 }

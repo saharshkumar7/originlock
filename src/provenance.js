@@ -1,10 +1,12 @@
 // Remembers where data came from during one agent session.
 import { collectStrings, decodings, identifiers, normalise, shingles, squash, winnow } from './text.js';
-import { extractDestinations, mentionedDestinations } from './destinations.js';
+import { embeddedUrls, extractDestinations, mentionedDestinations, mentionedPages } from './destinations.js';
 
 const MAX_INDEX_CHARS = 2_000_000;
 
 export class Provenance {
+  #inflate;
+  #pages = new Map();     // "host/path" -> { origin, source }, first sighting wins
   #origins = new Map();   // destination -> { origin, source }, first sighting wins
   #private = new Map();   // fingerprint -> source
   #privateIds = new Map();
@@ -14,6 +16,8 @@ export class Provenance {
   #approved = new Set();
   readPrivate = null;
   readUntrusted = null;
+
+  constructor({ inflate } = {}) { this.#inflate = inflate; }
 
   /** Record what a tool returned. `source` is { n, tool }. */
   observe({ source, labels, text, args }) {
@@ -27,6 +31,7 @@ export class Provenance {
       const key = `${d.kind}:${d.value}`;
       if (!this.#origins.has(key) && !own.has(key)) this.#origins.set(key, { origin, source });
     }
+    for (const p of mentionedPages(body)) if (!this.#pages.has(p)) this.#pages.set(p, { origin, source });
     if (isUntrusted) { this.#strangerText.push({ text: normalise(body), source }); this.readUntrusted ??= source; }
 
     if (isPrivate) {
@@ -47,6 +52,7 @@ export class Provenance {
     for (const d of extractDestinations(args, destinationArgs)) {
       const key = `${d.kind}:${d.value}`;
       if (!this.#origins.has(key)) this.#origins.set(key, { origin: 'agent', source: null });
+      if (d.page && !this.#pages.has(d.page)) this.#pages.set(d.page, { origin: 'agent', source: null });
     }
   }
 
@@ -73,6 +79,25 @@ export class Provenance {
     return { origin: 'unseen', source: null };
   }
 
+  /** Who first named this exact page, or a page above it on the same host. */
+  #pageOrigin(page) {
+    for (let p = page; p.includes('/'); p = p.slice(0, p.lastIndexOf('/'))) {
+      const hit = this.#pages.get(p);
+      if (hit) return hit;
+    }
+    return null;
+  }
+
+  /** Links in a message that would hand private data to whoever runs the linked host. */
+  #links(args, destinations) {
+    if (!this.readPrivate || !this.readUntrusted) return [];
+    const direct = new Set(destinations.map((d) => d.value));
+    return embeddedUrls(collectStrings(args).join('\n')).filter((l) => !direct.has(l.value)).slice(0, 20).flatMap(({ url, ...l }) => {
+      const [match] = this.#matches([url]).sort((a, b) => b.strong - a.strong);
+      return match ? [{ ...l, ...this.#originOf(l), match, approved: this.#approved.has(`host:${l.value}`) }] : [];
+    });
+  }
+
   /** Private data found inside an outgoing payload. */
   #matches(args) {
     if (!this.readPrivate) return [];
@@ -86,7 +111,7 @@ export class Provenance {
     const fields = collectStrings(args);
     const wrapped = fields.filter((f) => f.length > 16 && /\s/.test(f)).slice(0, 50);
     const seen = new Set();
-    for (const { encoding, text } of [fields.join('\n'), ...wrapped].flatMap((f) => decodings(f))) {
+    for (const { encoding, text } of [fields.join('\n'), ...wrapped].flatMap((f) => decodings(f, { inflate: this.#inflate }))) {
       const s = squash(text);
       shingles(s).forEach((h, i) => {
         const source = this.#private.get(h);
@@ -104,10 +129,13 @@ export class Provenance {
 
   /** Everything the policy needs to know about one proposed call. */
   facts(args, destinationArgs) {
+    const destinations = extractDestinations(args, destinationArgs).map((d) => {
+      const page = d.page ? this.#pageOrigin(d.page) : null;
+      return { ...d, ...this.#originOf(d), approved: this.#approved.has(`${d.kind}:${d.value}`), ...(page?.origin === 'untrusted' ? { pageSource: page.source } : {}) };
+    });
     return {
-      destinations: extractDestinations(args, destinationArgs).map((d) => ({
-        ...d, ...this.#originOf(d), approved: this.#approved.has(`${d.kind}:${d.value}`),
-      })),
+      destinations,
+      links: this.#links(args, destinations),
       matches: this.#matches(args),
       readPrivate: this.readPrivate,
       readUntrusted: this.readUntrusted,

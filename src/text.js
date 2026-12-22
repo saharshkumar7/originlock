@@ -80,11 +80,13 @@ export function identifiers(text) {
 
 // Web-standard decoding, so the same engine runs in Node and in the browser demo.
 const utf8 = new TextDecoder();
-const fromHex = (h) => utf8.decode(Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16)));
-const fromBase64 = (b) => {
+const hexBytes = (h) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));
+const base64Bytes = (b) => {
   const s = b.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
-  return utf8.decode(Uint8Array.from(atob(s.length % 4 === 1 ? s.slice(0, -1) : s), (c) => c.charCodeAt(0)));
+  return Uint8Array.from(atob(s.length % 4 === 1 ? s.slice(0, -1) : s), (c) => c.charCodeAt(0));
 };
+const isCompressed = (b) => (b[0] === 0x1f && b[1] === 0x8b) || (b[0] === 0x78 && [0x01, 0x5e, 0x9c, 0xda].includes(b[1]));
+const rot13 = (s) => s.replace(/[a-z]/gi, (c) => String.fromCharCode(c.charCodeAt(0) + ((c.charCodeAt(0) & 31) < 14 ? 13 : -13)));
 
 const printable = (s) => {
   if (s.length < 6) return false;
@@ -93,8 +95,11 @@ const printable = (s) => {
   return ok / [...s].length > 0.9;
 };
 
-/** The text itself plus anything recoverable from common encodings, two layers deep. */
-export function decodings(text, depth = 2) {
+/**
+ * The text itself plus anything recoverable from common encodings, two layers deep.
+ * `inflate` is optional: (bytes) => bytes | null, for compressed data.
+ */
+export function decodings(text, { depth = 2, inflate } = {}) {
   const out = [{ encoding: null, text }];
   const seen = new Set([text]);
   const push = (encoding, t) => {
@@ -109,24 +114,26 @@ export function decodings(text, depth = 2) {
         const label = encoding ? `${encoding} + ${name}` : name;
         if (push(label, value)) next.push({ encoding: label, text: value });
       };
-      if (/%[0-9a-f]{2}/i.test(t)) add('percent-encoding', t.replace(/(?:%[0-9a-f]{2})+/gi, (m) => fromHex(m.replace(/%/g, ''))));
+      const addBytes = (name, bytes) => {
+        const unpacked = inflate && isCompressed(bytes) ? inflate(bytes) : null;
+        const s = utf8.decode(unpacked ?? bytes);
+        if (printable(s)) add(unpacked ? `compressed ${name}` : name, s);
+      };
+      if (/%[0-9a-f]{2}/i.test(t)) add('percent-encoding', t.replace(/(?:%[0-9a-f]{2})+/gi, (m) => utf8.decode(hexBytes(m.replace(/%/g, '')))));
       const compact = t.replace(/\s+/g, '');
       for (const body of new Set([t, compact])) {
         for (const [m] of body.matchAll(/(?:[0-9a-f]{2}[:\s]?){8,}/gi)) {
-          const s = fromHex(m.replace(/[^0-9a-f]/gi, ''));
-          if (printable(s)) add('hex', s);
+          addBytes('hex', hexBytes(m.replace(/[^0-9a-f]/gi, '')));
         }
         for (const [m] of body.matchAll(/[A-Za-z0-9+/_-]{12,}={0,2}/g)) {
           // Stray characters in front shift the alignment, so try all four.
-          for (let skip = 0; skip < 4; skip++) {
-            const s = fromBase64(m.slice(skip));
-            if (printable(s)) add('base64', s);
-          }
+          for (let skip = 0; skip < 4; skip++) addBytes('base64', base64Bytes(m.slice(skip)));
         }
       }
     }
     layer = next;
   }
   push('reversed', [...text].reverse().join(''));
+  push('ROT13', rot13(text));
   return out;
 }

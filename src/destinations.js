@@ -17,16 +17,25 @@ function hostOf(text) {
 }
 
 const email = (v) => ({ kind: 'email', value: v.toLowerCase() });
-const host = (v) => ({ kind: 'host', value: v });
+const host = (v, page) => ({ kind: 'host', value: v, ...(page ? { page } : {}) });
 const name = (v) => ({ kind: 'name', value: normalise(v).trim().slice(0, 300) });
+
+/** "host/path" without query, for telling one page on a host from another. Null for a bare host. */
+function pageOf(text) {
+  try {
+    const u = new URL(text);
+    const path = decodeURIComponent(u.pathname).toLowerCase().replace(/\/+$/, '');
+    return path ? `${u.hostname.replace(/\.$/, '').toLowerCase()}${path}` : null;
+  } catch { return null; }
+}
 
 function parseUrl(text) {
   const h = hostOf(text);
   if (!h) return [];
   // URL parsers disagree about these, so never let the host alone vouch for them.
   const authority = text.replace(/^[a-z0-9+.-]+:\/\//i, '').split(/[/?#]/)[0];
-  if (/[\\\s\u0000-\u001f]/.test(text) || authority.includes('@')) return [host(h), name(text)];
-  return [host(h)];
+  if (/[\\\s\u0000-\u001f]/.test(text) || authority.includes('@')) return [host(h, pageOf(text)), name(text)];
+  return [host(h, pageOf(text))];
 }
 
 /** Parse a value that is known to be a destination. Anything unparsed stays as a name. */
@@ -40,7 +49,7 @@ function parseDestination(raw) {
     const mails = piece.match(EMAIL);
     if (mails) { out.push(...mails.map(email)); if ((piece.match(/@/g) || []).length > mails.length) out.push(name(piece)); continue; }
     const bare = /^[^\s/@\\]+\.[^\s/@\\]+(?:[:/?#].*)?$/.test(piece) && hostOf(`https://${piece}`);
-    out.push(bare ? host(bare) : name(piece));
+    out.push(bare ? host(bare, pageOf(`https://${piece}`)) : name(piece));
   }
   return out;
 }
@@ -76,6 +85,21 @@ export function mentionedDestinations(text) {
   // A mailbox at gmail.com says nothing about gmail.com itself, so remove addresses first.
   for (const [m] of t.replace(EMAIL, ' ').matchAll(DOMAIN)) { const h = hostOf(`https://${m}`); if (h) out.set(`host:${h}`, host(h)); }
   return [...out.values()];
+}
+
+/** Pages, as "host/path", that a tool result points to. */
+export function mentionedPages(text) {
+  const t = normalise(text).replace(/\[\.\]|\(\.\)/g, '.');
+  const out = new Set();
+  for (const [m] of t.matchAll(URL_RE)) out.add(pageOf(m.replace(/[.,;:!?)\]}]+$/, '')));
+  for (const [m] of t.matchAll(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}\/[^\s"'<>`]+/gi)) out.add(pageOf(`https://${m.replace(/[.,;:!?)\]}]+$/, '')}`));
+  out.delete(null);
+  return [...out];
+}
+
+/** URLs inside a message, such as a Markdown image. Whoever opens the message contacts that host. */
+export function embeddedUrls(text) {
+  return [...text.matchAll(URL_RE)].slice(0, 50).map(([m]) => m.replace(/[)\]}]+$/, '')).flatMap((url) => { const h = hostOf(url); return h ? [{ kind: 'host', value: h, url }] : []; });
 }
 
 /** "@acme.com" = any mailbox there, "acme.com" = that host, "*.acme.com" = its subdomains. */

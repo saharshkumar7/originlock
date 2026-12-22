@@ -8,5 +8,5 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(`${out}/engine`, { recursive: true });
 for (const f of ['index.html', 'style.css', 'site.js', 'favicon.svg', 'social.jpg']) cpSync(`${root}/site/${f}`, `${out}/${f}`);
 for (const f of ['session.js', 'provenance.js', 'policy.js', 'destinations.js', 'text.js']) cpSync(`${root}/src/${f}`, `${out}/engine/${f}`);
-cpSync(`${root}/docs/dashboard.jpg`, `${out}/dashboard.jpg`);
+for (const f of ['dashboard.jpg', 'dashboard-dark.jpg']) cpSync(`${root}/docs/${f}`, `${out}/${f}`);
 console.log('Built _site');

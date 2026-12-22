@@ -9,6 +9,7 @@ export function startDashboard({ store, port = 4747, key = randomBytes(24).toStr
   const assets = {
     '/': asset('index.html', 'text/html; charset=utf-8'),
     '/app.js': asset('app.js', 'text/javascript; charset=utf-8'),
+    '/map.js': asset('map.js', 'text/javascript; charset=utf-8'),
     '/style.css': asset('style.css', 'text/css; charset=utf-8'),
   };
   const expected = Buffer.from(`Bearer ${key}`);

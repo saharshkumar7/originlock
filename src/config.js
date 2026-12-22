@@ -24,7 +24,7 @@ export function parseConfig(raw, path = 'originlock.json') {
   keys(raw, ['$schema', 'mode', 'servers', 'trusted', 'flow', 'rules', 'approval'], 'config');
   const config = {
     mode: 'enforce', trusted: [], flow: {}, rules: [], ...raw,
-    approval: { waitSeconds: 45, expireMinutes: 10, ...raw.approval },
+    approval: { waitSeconds: 45, expireMinutes: 10, inApp: true, ...raw.approval },
   };
   oneOf(config.mode, ['enforce', 'observe'], 'mode');
 
@@ -64,9 +64,10 @@ export function parseConfig(raw, path = 'originlock.json') {
     }
   });
 
-  keys(config.approval, ['waitSeconds', 'expireMinutes'], 'approval');
+  keys(config.approval, ['waitSeconds', 'expireMinutes', 'inApp'], 'approval');
+  if (typeof config.approval.inApp !== 'boolean') fail('approval.inApp', 'must be true or false');
   for (const [k, v] of Object.entries(config.approval)) {
-    if (typeof v !== 'number' || !(v >= 0)) fail(`approval.${k}`, 'must be a number, 0 or more');
+    if (k !== 'inApp' && typeof v !== 'number' || !(v >= 0)) fail(`approval.${k}`, 'must be a number, 0 or more');
   }
   return config;
 }
